@@ -1,0 +1,12 @@
+data: {"type":"trace","data":{"node":"resolver","status":"running","message":"Resolving company: \"Apple\"","timestamp":"2026-06-30T08:41:37.002Z"}}
+
+data: {"type":"trace","data":{"node":"resolver","status":"completed","message":"Resolved: Apple Inc. (AAPL on NASDAQ)","timestamp":"2026-06-30T08:44:37.690Z"}}
+
+data: {"type":"trace","data":{"node":"fundamentals","status":"running","message":"Analyzing fundamentals for Apple Inc. (AAPL)","timestamp":"2026-06-30T08:44:39.716Z"}}
+
+data: {"type":"trace","data":{"node":"fundamentals","status":"completed","message":"Fundamentals analysis complete for Apple Inc.","timestamp":"2026-06-30T08:46:15.396Z"}}
+
+data: {"type":"trace","data":{"node":"newsSentiment","status":"running","message":"Analyzing news & sentiment for Apple Inc.","timestamp":"2026-06-30T08:38:56.575Z"}}
+
+data: {"type":"trace","data":{"node":"newsSentiment","status":"completed","message":"Sentiment: mixed","timestamp":"2026-06-30T08:41:48.287Z"}}
+

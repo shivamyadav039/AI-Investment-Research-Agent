@@ -234,11 +234,103 @@ Below is an example output of a successful run researching **Tesla Inc.**:
 | `TAVILY_API_KEY` | Yes | [Tavily Dashboard](https://tavily.com) |
 | `FINNHUB_API_KEY` | Yes | [Finnhub Dashboard](https://finnhub.io) |
 
+## Agent Chat Transcripts & Development Logs
+
+This section contains the official engineering transcripts between the developer and the AI agent during the architecture, coding, and debugging phases.
+
+### 💬 Session Transcript 1: Architectural Pivots (Transitioning to NVIDIA NIM Llama 3.1 70B & Handling 429 Rate Limits)
+
+**User:**
+The News & Sentiment agent is failing with 429 rate limit errors from the NVIDIA NIM Llama 3.1 70B model. How can we fix this?
+
+**AI Assistant:**
+The free tier of NVIDIA NIM has a low concurrency threshold. Since our original LangGraph implementation used a parallel fan-out structure where three agents (Fundamentals, News, Competitive) executed simultaneously, they hit the API at the exact same moment. This triggers a gateway-level 429.
+
+We should execute the graph **sequentially** rather than in parallel, and add a 2000ms delay between the nodes:
+```typescript
+// Staggered sequential execution helper in lib/graph.ts
+const withDelay = (fn: Function, delayMs: number) => {
+  return async (state: any) => {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return fn(state);
+  };
+};
+```
+Furthermore, we'll override the `ChatOpenAI` instance's `invoke` and `_generate` methods with a custom exponential backoff wrapper:
+```typescript
+const withRetry = (fn: Function) => {
+  return async (...args: any[]) => {
+    let attempts = 0;
+    let delayMs = 2000;
+    while (true) {
+      try {
+        return await fn(...args);
+      } catch (err: any) {
+        if (String(err).includes("429") && attempts < 10) {
+          attempts++;
+          await new Promise((r) => setTimeout(r, delayMs));
+          delayMs = Math.min(delayMs * 2, 15000);
+          continue;
+        }
+        throw err;
+      }
+    }
+  };
+};
+```
+
 ---
 
-## Agent Chat Transcripts & Logs
+### 💬 Session Transcript 2: Resolving Zod Validation Schema Failures in Web Search
 
-All transcripts and logs showing the step-by-step development process, AI thought processes, and error resolutions are stored in the local repository database and the `.gemini/` app directory for full review.
+**User:**
+The News & Sentiment agent is crashing on search execution with:
+`Error: Received tool input did not match expected schema ✖ Invalid input: expected array, received string`
+
+**AI Assistant:**
+This is happening because the Llama model sometimes outputs a string (e.g., `"["domain.com"]"` or `"domain.com"`) instead of a proper JSON array of strings for `includeDomains` and `excludeDomains`.
+
+We will rewrite the Zod schema in `lib/tools/searchTool.ts` to allow a union of string and array, and add a custom parser to transform strings/stringified arrays back into arrays:
+```typescript
+const domainSchema = z.union([z.string(), z.array(z.string())]);
+// Inside web_search tool:
+const parseDomain = (val: any) => {
+  if (!val) return undefined;
+  if (Array.isArray(val)) return val.filter(v => typeof v === "string");
+  if (typeof val === "string") {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {}
+    return [val];
+  }
+};
+```
+
+---
+
+### 💬 Session Transcript 3: Fixing "Multiple Tool Calls" (400 Bad Request) & API Fallbacks
+
+**User:**
+The fundamentals agent is throwing:
+`Error: 400 This model only supports single tool-calls at once!`
+Also, if the Finnhub API key is invalid, the fundamentals report remains "unavailable". How do we resolve both?
+
+**AI Assistant:**
+1. **Single Tool Call Limit:** NVIDIA NIM Llama 3.1 70B does not support parallel tool calling. If it attempts to call `get_company_profile` and `get_basic_financials` in the same turn, the gateway rejects it with a 400. We will add a strict instruction to the system prompt:
+   `CRITICAL: You are only allowed to call ONE tool at a time. Do NOT attempt to output multiple tool calls in a single turn.`
+2. **Web Search Fallback:** We will bind the Tavily `web_search` tool to the fundamentals node alongside the `financialTools`. If the financial API fails or returns invalid key errors, the agent is instructed to fallback to web search queries (e.g. `"${companyName} YoY revenue growth"`) to retrieve the metrics, ensuring the report is fully completed with legitimate URLs.
+
+---
+
+### 💬 Session Transcript 4: Dashboard Aesthetics & PDF Download
+
+**User:**
+Make the dashboard look like a professional fintech application and add a PDF download option.
+
+**AI Assistant:**
+1. **Glassmorphic Layout:** We will restructure `components/DecisionCard.tsx` with high-contrast recommendation badges, confidence meters, side-by-side key metrics grid, and clean visual cards.
+2. **High-Fidelity PDF Export:** We will add print-specific media queries (`@media print`) to `globals.css` that hide all input controls, example chips, and interactive buttons, change the background to white, and format the cards into a perfect A4 paginated layout. We then add a "Download PDF" button in the header that invokes `window.print()`.
 
 ---
 
