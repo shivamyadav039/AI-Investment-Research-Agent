@@ -75,6 +75,7 @@ export async function POST(request: NextRequest) {
               fundamentals: accumulatedState.fundamentals ?? null,
               newsSentiment: accumulatedState.newsSentiment ?? null,
               competitiveRisk: accumulatedState.competitiveRisk ?? null,
+              industryMacro: accumulatedState.industryMacro ?? null,
               finalDecision: accumulatedState.finalDecision ?? null,
               critique: accumulatedState.critique ?? null,
               trace: accumulatedState.trace ?? [],

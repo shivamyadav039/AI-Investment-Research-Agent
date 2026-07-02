@@ -35,7 +35,7 @@ export async function newsSentimentNode(state: ResearchStateType): Promise<Parti
   try {
     const model = getModel(0);
     const searchTool = createSearchTool(5);
-    const modelWithTools = model.bindTools([searchTool]);
+    const modelWithTools = model.bindTools([searchTool], { parallel_tool_calls: false });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const messages: any[] = [

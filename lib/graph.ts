@@ -4,6 +4,7 @@ import { resolverNode } from "./agents/resolver";
 import { fundamentalsNode } from "./agents/fundamentals";
 import { newsSentimentNode } from "./agents/newsSentiment";
 import { competitiveRiskNode } from "./agents/competitiveRisk";
+import { industryMacroNode } from "./agents/industryMacro";
 import { synthesizerNode } from "./agents/synthesizer";
 import { criticNode } from "./agents/critic";
 
@@ -64,6 +65,7 @@ export function buildResearchGraph() {
     .addNode("fundamentalsAgent", withDelay(fundamentalsNode))
     .addNode("newsSentimentAgent", withDelay(newsSentimentNode))
     .addNode("competitiveRiskAgent", withDelay(competitiveRiskNode))
+    .addNode("industryMacroAgent", withDelay(industryMacroNode))
     .addNode("synthesizerAgent", withDelay(synthesizerNode))
     .addNode("criticAgent", withDelay(criticNode))
     .addNode("finalizeAgent", finalizeNode)
@@ -78,7 +80,8 @@ export function buildResearchGraph() {
     // Sequential chain instead of parallel Send() fan-out
     .addEdge("fundamentalsAgent", "newsSentimentAgent")
     .addEdge("newsSentimentAgent", "competitiveRiskAgent")
-    .addEdge("competitiveRiskAgent", "synthesizerAgent")
+    .addEdge("competitiveRiskAgent", "industryMacroAgent")
+    .addEdge("industryMacroAgent", "synthesizerAgent")
 
     .addEdge("synthesizerAgent", "criticAgent")
 

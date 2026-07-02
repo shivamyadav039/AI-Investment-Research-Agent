@@ -6,10 +6,11 @@ import { FundamentalsOutputSchema } from "../schemas";
 
 const FUNDAMENTALS_PROMPT = `You are a fundamentals analyst inside an AI investment research system. You analyze ONE company at a time, given its resolved ticker.
 
-You have financial API tools to fetch company profile, financial metrics, and recomendations, and a web search tool.
+You have financial API tools to fetch company profile, financial metrics, stock quotes, and analyst recommendations. You also have a web search tool for supplementary data.
 
 Rules:
 - CRITICAL: You are only allowed to call ONE tool at a time. Do NOT attempt to output multiple tool calls in a single turn.
+- Start by using the financial API tools (get_company_profile, get_basic_financials, get_stock_quote, get_recommendation_trends) to gather structured data.
 - If the financial API tools return errors (e.g., "Invalid API key" or rate limits), you MUST use the web_search tool to query the specific metrics (YoY revenue growth, debt/equity ratio, profit margin trend, valuation multiples, and free cash flow trend) of the company so that you can populate the fields with actual numbers and direct citations instead of marking them as unavailable.
 - Every number you state must come from a tool call or search result. Never estimate or recall a figure from memory.
 - If a data source fails and web search does not return the metric, only then mark it as "unavailable".
@@ -52,8 +53,9 @@ export async function fundamentalsNode(state: ResearchStateType): Promise<Partia
   try {
     const model = getModel(0);
     const searchTool = createSearchTool(5);
-    const fundamentalsTools = [searchTool];
-    const modelWithTools = model.bindTools(fundamentalsTools);
+    // Bind both Finnhub financial tools and web search — agent tries structured APIs first, falls back to search
+    const allTools = [...financialTools, searchTool];
+    const modelWithTools = model.bindTools(allTools, { parallel_tool_calls: false });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const messages: any[] = [
@@ -77,9 +79,10 @@ You must run multiple queries if necessary (e.g. "${companyName} YoY revenue gro
     while (response.tool_calls && response.tool_calls.length > 0 && toolCallCount < 6) {
       history.push(response);
       for (const toolCall of response.tool_calls) {
-        const matched = fundamentalsTools.find((t) => t.name === toolCall.name);
+        const matched = allTools.find((t) => t.name === toolCall.name);
         if (matched) {
-          const result = await matched.invoke(toolCall.args as any);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const result = await (matched as any).invoke(toolCall.args as any);
           history.push({ role: "tool", content: typeof result === "string" ? result : JSON.stringify(result), tool_call_id: toolCall.id || "" });
         }
       }

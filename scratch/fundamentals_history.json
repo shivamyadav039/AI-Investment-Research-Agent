@@ -1,0 +1,168 @@
+{
+  "history": [
+    {
+      "role": "system",
+      "content": "You are a fundamentals analyst inside an AI investment research system. You analyze ONE company at a time, given its resolved ticker.\n\nYou have financial API tools to fetch company profile, financial metrics, stock quotes, and analyst recommendations. You also have a web search tool for supplementary data.\n\nRules:\n- Start by using the financial API tools (get_company_profile, get_basic_financials, get_stock_quote, get_recommendation_trends) to gather structured data.\n- If the financial API tools return errors (e.g., \"Invalid API key\" or rate limits), you MUST use the web_search tool to query the specific metrics.\n- Every number you state must come from a tool call or search result. Never estimate or recall a figure from memory.\n- If a data source fails and web search does not return the metric, only then mark it as \"unavailable\".\n- Compare current multiples to the company's own history if available, and flag if it's trading meaningfully above/below that range.\n- Be specific about WHY a number matters for an investment decision, not just what it is.\n- In the citations list, ensure that every \"source\" is a direct, fully-formed HTTP/HTTPS URL. Do not use generic names.\n\nRespond ONLY in this JSON shape (no markdown, no extra text):\n{\n  \"revenue_growth_yoy\": number | \"unavailable\",\n  \"profit_margin_trend\": string,\n  \"debt_to_equity\": number | \"unavailable\",\n  \"valuation_vs_history\": string,\n  \"free_cash_flow_trend\": string,\n  \"summary\": string,\n  \"citations\": [{ \"claim\": string, \"source\": string }]\n}"
+    },
+    {
+      "role": "user",
+      "content": "Analyze the fundamentals for Apple Inc. (ticker: AAPL). \nYou MUST search the web to find the following specific metrics:\n1. YoY Revenue Growth % (latest quarter or fiscal year)\n2. Debt-to-Equity Ratio\n3. Profit Margin Trend\n4. Valuation vs History (e.g., P/E ratio compared to historical averages)\n5. Free Cash Flow (FCF) Trend"
+    },
+    {
+      "lc": 1,
+      "type": "constructor",
+      "id": [
+        "langchain_core",
+        "messages",
+        "AIMessage"
+      ],
+      "kwargs": {
+        "id": "chatcmpl-bc065ad26abcbea7",
+        "content": "",
+        "additional_kwargs": {
+          "function_call": null,
+          "tool_calls": [
+            {
+              "id": "chatcmpl-tool-8f93bd76bed0db8b",
+              "type": "function",
+              "function": {
+                "name": "web_search",
+                "arguments": "{\"query\": \"AAPL YoY revenue growth latest quarter or fiscal year\", \"includeDomains\": \"['finance.yahoo.com', 'investopedia.com']\", \"excludeDomains\": \"null\"}"
+              }
+            },
+            {
+              "id": "chatcmpl-tool-93fb525d863c86c1",
+              "type": "function",
+              "function": {
+                "name": "web_search",
+                "arguments": "{\"query\": \"AAPL debt-to-equity ratio\", \"includeDomains\": \"['investopedia.com', 'finance.yahoo.com']\", \"excludeDomains\": \"null\"}"
+              }
+            },
+            {
+              "id": "chatcmpl-tool-a96ea57700f8f05a",
+              "type": "function",
+              "function": {
+                "name": "web_search",
+                "arguments": "{\"query\": \"AAPL profit margin trend\", \"includeDomains\": \"['investopedia.com', 'finance.yahoo.com']\", \"excludeDomains\": \"null\"}"
+              }
+            },
+            {
+              "id": "chatcmpl-tool-b98f21de40e3d983",
+              "type": "function",
+              "function": {
+                "name": "web_search",
+                "arguments": "{\"query\": \"AAPL valuation vs history P/E ratio\", \"includeDomains\": \"['investopedia.com', 'finance.yahoo.com']\", \"excludeDomains\": \"null\"}"
+              }
+            },
+            {
+              "id": "chatcmpl-tool-b9305c9a1b2e0a95",
+              "type": "function",
+              "function": {
+                "name": "web_search",
+                "arguments": "{\"query\": \"AAPL free cash flow trend\", \"includeDomains\": \"['investopedia.com', 'finance.yahoo.com']\", \"excludeDomains\": \"null\"}"
+              }
+            }
+          ],
+          "reasoning_content": null
+        },
+        "response_metadata": {
+          "tokenUsage": {
+            "promptTokens": 1357,
+            "completionTokens": 233,
+            "totalTokens": 1590
+          },
+          "finish_reason": "tool_calls",
+          "model_provider": "openai",
+          "model_name": "meta/llama-3.1-70b-instruct"
+        },
+        "type": "ai",
+        "tool_calls": [
+          {
+            "name": "web_search",
+            "args": {
+              "query": "AAPL YoY revenue growth latest quarter or fiscal year",
+              "includeDomains": "['finance.yahoo.com', 'investopedia.com']",
+              "excludeDomains": "null"
+            },
+            "type": "tool_call",
+            "id": "chatcmpl-tool-8f93bd76bed0db8b"
+          },
+          {
+            "name": "web_search",
+            "args": {
+              "query": "AAPL debt-to-equity ratio",
+              "includeDomains": "['investopedia.com', 'finance.yahoo.com']",
+              "excludeDomains": "null"
+            },
+            "type": "tool_call",
+            "id": "chatcmpl-tool-93fb525d863c86c1"
+          },
+          {
+            "name": "web_search",
+            "args": {
+              "query": "AAPL profit margin trend",
+              "includeDomains": "['investopedia.com', 'finance.yahoo.com']",
+              "excludeDomains": "null"
+            },
+            "type": "tool_call",
+            "id": "chatcmpl-tool-a96ea57700f8f05a"
+          },
+          {
+            "name": "web_search",
+            "args": {
+              "query": "AAPL valuation vs history P/E ratio",
+              "includeDomains": "['investopedia.com', 'finance.yahoo.com']",
+              "excludeDomains": "null"
+            },
+            "type": "tool_call",
+            "id": "chatcmpl-tool-b98f21de40e3d983"
+          },
+          {
+            "name": "web_search",
+            "args": {
+              "query": "AAPL free cash flow trend",
+              "includeDomains": "['investopedia.com', 'finance.yahoo.com']",
+              "excludeDomains": "null"
+            },
+            "type": "tool_call",
+            "id": "chatcmpl-tool-b9305c9a1b2e0a95"
+          }
+        ],
+        "invalid_tool_calls": [],
+        "usage_metadata": {
+          "output_tokens": 233,
+          "input_tokens": 1357,
+          "total_tokens": 1590,
+          "input_token_details": {},
+          "output_token_details": {}
+        }
+      }
+    },
+    {
+      "role": "tool",
+      "content": "{\"error\":\"Error 400: All domains in include_domains are invalid: [\\\"['finance.yahoo.com', 'investopedia.com']\\\"]. Domains must have a valid suffix (e.g., 'tavily.com' instead of 'tavily').\"}",
+      "tool_call_id": "chatcmpl-tool-8f93bd76bed0db8b"
+    },
+    {
+      "role": "tool",
+      "content": "{\"error\":\"Error 400: All domains in include_domains are invalid: [\\\"['investopedia.com', 'finance.yahoo.com']\\\"]. Domains must have a valid suffix (e.g., 'tavily.com' instead of 'tavily').\"}",
+      "tool_call_id": "chatcmpl-tool-93fb525d863c86c1"
+    },
+    {
+      "role": "tool",
+      "content": "{\"error\":\"Error 400: All domains in include_domains are invalid: [\\\"['investopedia.com', 'finance.yahoo.com']\\\"]. Domains must have a valid suffix (e.g., 'tavily.com' instead of 'tavily').\"}",
+      "tool_call_id": "chatcmpl-tool-a96ea57700f8f05a"
+    },
+    {
+      "role": "tool",
+      "content": "{\"error\":\"Error 400: All domains in include_domains are invalid: [\\\"['investopedia.com', 'finance.yahoo.com']\\\"]. Domains must have a valid suffix (e.g., 'tavily.com' instead of 'tavily').\"}",
+      "tool_call_id": "chatcmpl-tool-b98f21de40e3d983"
+    },
+    {
+      "role": "tool",
+      "content": "{\"error\":\"Error 400: All domains in include_domains are invalid: [\\\"['investopedia.com', 'finance.yahoo.com']\\\"]. Domains must have a valid suffix (e.g., 'tavily.com' instead of 'tavily').\"}",
+      "tool_call_id": "chatcmpl-tool-b9305c9a1b2e0a95"
+    }
+  ],
+  "error": "400 This model only supports single tool-calls at once! This model only supports single tool-calls at once!"
+}

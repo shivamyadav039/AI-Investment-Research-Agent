@@ -63,13 +63,27 @@ export default function CompanyInput({ onSubmit, isLoading }: CompanyInputProps)
           <button
             type="submit"
             disabled={!input.trim() || isLoading}
-            className="submit-btn"
+            className="altuni-btn-pill"
           >
-            {isLoading ? (
-              <span className="spinner" />
-            ) : (
-              "Research"
-            )}
+            <span className="btn-chevron-circle">
+              {isLoading ? (
+                <span className="spinner-sm" style={{ borderColor: "#ffffff", borderTopColor: "transparent" }} />
+              ) : (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              )}
+            </span>
+            <span>Research</span>
           </button>
         </div>
       </form>

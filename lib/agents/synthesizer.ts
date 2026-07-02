@@ -2,7 +2,7 @@ import { getModel } from "../llm";
 import type { ResearchStateType } from "../state";
 import { DecisionSchema } from "../schemas";
 
-const SYNTHESIZER_PROMPT = `You are the lead investment analyst synthesizing a final recommendation from three specialist reports: fundamentals, news/sentiment, and competitive/risk.
+const SYNTHESIZER_PROMPT = `You are the lead investment analyst synthesizing a final recommendation from four specialist reports: fundamentals, news/sentiment, competitive/risk, and industry/macro context.
 
 You must produce ONE decision: INVEST, PASS, or WATCH.
 - INVEST: the case for upside clearly outweighs the risks on the evidence given.
@@ -10,10 +10,11 @@ You must produce ONE decision: INVEST, PASS, or WATCH.
 - WATCH: evidence is genuinely mixed, missing, or time-dependent.
 
 Rules:
-- Base your reasoning ONLY on the three reports provided. Do not introduce new facts.
-- Every claim in your thesis must trace back to a citation from one of the three reports.
+- Base your reasoning ONLY on the four reports provided. Do not introduce new facts.
+- Every claim in your thesis must trace back to a citation from one of the four reports.
 - State your confidence (0-100) and justify it.
 - Be explicit about what would change your mind.
+- Consider macro tailwinds and headwinds when assessing the investment thesis.
 - In the citations list, ensure that every "source" is a direct, fully-formed HTTP/HTTPS URL from the reports. Do not use generic names like "Yahoo Finance" or "Reuters" unless no URL is available.
 
 Respond ONLY in this JSON shape (no markdown, no extra text):
@@ -49,6 +50,9 @@ ${state.newsSentiment ? JSON.stringify(state.newsSentiment, null, 2) : "NOT AVAI
 
 ### Competitive & Risk Report
 ${state.competitiveRisk ? JSON.stringify(state.competitiveRisk, null, 2) : "NOT AVAILABLE"}
+
+### Industry & Macro Context Report
+${state.industryMacro ? JSON.stringify(state.industryMacro, null, 2) : "NOT AVAILABLE"}
 ${
   state.critique && !state.critique.passed
     ? `\n### Critic Feedback\n${state.critique.issues.map((i) => `- ${i}`).join("\n")}`

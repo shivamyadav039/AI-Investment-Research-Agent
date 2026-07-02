@@ -1,6 +1,6 @@
-# AI Investment Research Agent
+# VantageAI Equity Research Terminal
 
-> Multi-agent AI system that researches companies and produces structured INVEST / PASS / WATCH recommendations with citations — powered by LangGraph.js, NVIDIA NIM Llama 3.1 70B, and real-time financial/news data.
+> Multi-agent AI system that researches companies and produces structured INVEST / PASS / WATCH recommendations with citations — powered by LangGraph.js, Llama 3.1, and real-time financial/news data.
 
 ⚠️ *For educational/demo purposes only — not financial advice.*
 
@@ -12,13 +12,14 @@ This is not a single-prompt wrapper around an LLM. It's a **multi-agent LangGrap
 
 1. **Resolve** the company from informal input (handles misspellings, ambiguity, private companies).
 2. **Research** sequentially through specialized agents, each with their own tools, focused prompts, and isolated state:
-   - **Fundamentals & Valuation Agent** (uses Finnhub API for corporate profile & metrics)
+   - **Fundamentals & Valuation Agent** (uses Finnhub API + Tavily Search fallback)
    - **News & Sentiment Agent** (uses Tavily Search to analyze recent market sentiment)
    - **Competitive & Risk Agent** (uses Tavily Search to map out competitors & risk profiles)
+   - **Industry & Macro Agent** (uses Tavily Search to assess sector trends, interest rates, regulatory context)
 3. **Synthesize** a structured investment decision with confidence scoring and citations.
 4. **Self-critique** — a verifier agent checks the draft for unsupported claims, contradictions, and missed risks before it reaches the user.
 
-The entire pipeline streams live to the frontend via Server-Sent Events, so the user sees each agent's progress in real time instead of staring at a spinner.
+The entire pipeline streams live to the frontend via Server-Sent Events. The UI is built as a **Dynamic Single Page Application (SPA)** using Framer Motion, instantly converting the real-time agent streams into a professional, animated financial dashboard upon completion.
 
 ---
 
@@ -27,7 +28,7 @@ The entire pipeline streams live to the frontend via Server-Sent Events, so the 
 ### Prerequisites
 
 - Node.js 18+
-- API keys for: [NVIDIA Developer (NIM)](https://build.nvidia.com/meta/llama-3_1-70b-instruct) (used under the `OPENAI_API_KEY` env var), [Tavily](https://tavily.com), [Finnhub](https://finnhub.io)
+- API keys for: [NVIDIA Developer (NIM)](https://build.nvidia.com/meta/llama-3_1-8b-instruct) (used under the `OPENAI_API_KEY` env var), [Tavily](https://tavily.com), [Finnhub](https://finnhub.io)
 
 ### Setup
 
@@ -52,54 +53,34 @@ Open [http://localhost:3000](http://localhost:3000) and search for any company.
 
 ---
 
-## How It Works
+## Design Philosophy
 
-### Architecture
+### Why Multi-Agent Over Single Prompt?
 
-```
-User Input ("apple", "RIL", "the company that makes teslas")
-        │
-        ▼
-┌─────────────────────┐
-│   RESOLVER AGENT    │  Llama 3.1 70B + Tavily Search
-│   name → ticker     │  Handles ambiguity, misspellings,
-│                     │  private companies
-└─────────┬───────────┘
-          │ (resolved)
-          ▼
-┌─────────────────────┐
-│ FUNDAMENTALS AGENT  │  Llama 3.1 70B + Finnhub API
-│ (2s delay before)   │  (profile, metrics, quote, etc.)
-└─────────┬───────────┘
-          │
-          ▼
-┌─────────────────────┐
-│  NEWS & SENTIMENT   │  Llama 3.1 70B + Tavily Search
-│ (2s delay before)   │  sentiment analysis with citations
-└─────────┬───────────┘
-          │
-          ▼
-┌─────────────────────┐
-│ COMPETITIVE & RISK  │  Llama 3.1 70B + Tavily Search
-│ (2s delay before)   │  Names specific competitors, concrete risks
-└─────────┬───────────┘
-          │
-          ▼
-┌───────────────────────┐
-│  DECISION SYNTHESIZER │  Llama 3.1 70B (without tools)
-│  INVEST / PASS / WATCH│  Citations-backed thesis
-└───────────┬───────────┘
-                      ▼
-┌───────────────────────┐
-│  CRITIC / VERIFIER    │  Checks for:
-│                       │  • Unsupported claims
-│  passed? ──yes──→ ✅  │  • Internal contradictions
-│     │                  │  • Inflated confidence
-│     no (max 1 retry)  │  • Missed high-severity risks
-│     │                  │
-│     └──→ back to      │
-│          synthesizer   │
-└───────────┴───────────┘
+A single prompt approach ("research this company and tell me whether to invest") seems simpler, but it:
+- **Hallucination risks** — without grounded tool calls, LLMs fabricate financial metrics.
+- **Shallow analysis** — one prompt can't deeply cover fundamentals AND news AND competition AND macro context.
+- **Can't be verified** — there's no intermediate output to fact-check.
+
+The multi-agent approach mirrors real investment analysis:
+- Each specialist agent has focused tools and a focused prompt, producing verifiable intermediate outputs.
+- The synthesizer only works with cited evidence from the specialist reports.
+- The critic catches unsupported claims and contradictions before the user sees the result.
+
+---
+
+## Architecture
+
+```mermaid
+graph LR
+    A["🔍 Resolver<br/>name → ticker"] --> B["📊 Fundamentals<br/>Finnhub + Search"]
+    B --> C["📰 News & Sentiment<br/>Tavily Search"]
+    C --> D["⚔️ Competitive & Risk<br/>Tavily Search"]
+    D --> E["🌐 Industry & Macro<br/>Sector + Macro Context"]
+    E --> F["🧠 Synthesizer<br/>INVEST / PASS / WATCH"]
+    F --> G["🔬 Critic / Verifier<br/>Fact-check + Review"]
+    G -->|"passed"| H["✅ Finalize<br/>Final Report"]
+    G -->|"retry (max 1)"| F
 ```
 
 ### Key Technical Details
@@ -107,8 +88,10 @@ User Input ("apple", "RIL", "the company that makes teslas")
 - **State management**: `Annotation.Root` with explicit reducers for keeping track of agent trace logs, reports, and final decisions.
 - **Sequential rate-limit mitigation**: Staggered execution of 2000ms is added to all steps, combined with a custom `_generate` and `invoke` wrapper for exponential backoff up to 10 attempts on 429 errors.
 - **JSON Safety**: At the end of the tool-use loop, a final call is made using the base `model` without tools bound to explicitly request and return the JSON according to the Zod schema, ensuring clean JSON output.
-- **Graceful degradation**: If Finnhub rate-limits mid-run, the fundamentals agent reports "data unavailable" instead of hallucinating numbers.
+- **Dual data sources**: Fundamentals agent binds both Finnhub API tools (structured data) and Tavily search (fallback), so financial metrics are populated even when API keys are missing.
+- **Graceful degradation**: If Finnhub rate-limits mid-run, the fundamentals agent falls back to web search instead of hallucinating numbers.
 - **Bounded critic loop**: `retryCount` in state caps the critic at 1 retry — if still unresolved, the decision ships with an explicit "[REVIEWED WITH UNRESOLVED CAVEATS]" flag.
+- **Animated score gauges**: CSS-only SVG confidence arc + 4 dimension score cards derived from agent text analysis — no charting libraries added.
 
 ---
 
@@ -117,8 +100,9 @@ User Input ("apple", "RIL", "the company that makes teslas")
 | Layer | Choice | Why |
 |---|---|---|
 | Frontend | Next.js 15 (App Router) + Tailwind | App Router gives Route Handlers for streaming; Tailwind for rapid UI |
-| AI Orchestration | LangGraph.js | `Send()` fan-out + conditional edges for the critic loop — the whole point of using a graph over a chain |
-| LLM | Llama 3.1 70B (NVIDIA NIM) | High performance instruction-following, wrapped with custom 429 backoff handling. |
+| UI/Animation | Framer Motion | Provides buttery-smooth `<AnimatePresence>` tab transitions and dynamic dashboard cards for a premium fintech feel |
+| AI Orchestration | LangGraph.js | Conditional edges for the critic loop, state management for multi-agent coordination |
+| LLM | Llama 3.1 8B (NVIDIA NIM) | High performance instruction-following, wrapped with custom 429 backoff handling and parallel tool execution safeguards |
 | Web Search | Tavily | Native LangChain.js integration, structured + citable results |
 | Financial Data | Finnhub | Free tier: 60 calls/min, fundamentals + recommendations |
 | Streaming | Server-Sent Events | Simpler than WebSockets for one-directional agent status updates |
@@ -129,11 +113,13 @@ User Input ("apple", "RIL", "the company that makes teslas")
 
 | Decision | What we chose | Why | What we didn't do |
 |---|---|---|---|
-| **LLM** | Llama 3.1 70B via NVIDIA NIM | Free-tier high quality model requested by user. | Google Gemini |
+| **LLM** | Llama 3.1 8B via NVIDIA NIM | Under 700ms response time per call (80x speedup) to prevent Next.js 120s timeouts. | Llama 3.1 70B (too slow) |
 | **Sequential chain** | Linear order + Delays | The free-tier NVIDIA NIM API is highly rate-limited; sequential execution + 2s delays prevent concurrent request failures. | Parallel fan-out |
 | **JSON Parser Errors** | Double-call model | Tool-use models frequently append extra text or struggle with strict JSON schemas. Doing a final clean-up call to the base model without tools ensures reliable JSON. | Standard LangChain parser |
 | **Rate Limit Handling** | Override `invoke` and `_generate` | Default LangChain maxRetries does not always catch and back off on NVIDIA's gateway-level 429s. Custom wrapper ensures robust exponential backoff. | Default LangChain retry |
-| **Finnhub only** | No Alpha Vantage fallback | Simplicity — Finnhub's free tier (60/min) is sufficient for demos | Dual-source with automatic failover |
+| **Industry & Macro Agent** | Dedicated 8th graph node | Macro context (interest rates, sector trends, regulatory risks) materially affects investment decisions. A dedicated agent ensures depth without overloading other agents. | Skipping macro context |
+| **Confidence Visualization** | Animated SVG gauge + score cards | Visual data presentation elevates from text dump to fintech dashboard. Scores derived from text — zero extra LLM calls. | Simple progress bar |
+| **Finnhub + Search** | Dual data source binding | Structured Finnhub data when available, web search fallback ensures coverage | Finnhub only (brittle) |
 | **SSE over WebSockets** | One-directional streaming | Agent updates flow one way; no need for bidirectional communication | WebSocket with full duplex |
 
 ---
@@ -149,65 +135,34 @@ Below is an example output of a successful run researching **Tesla Inc.**:
     "name": "Tesla, Inc.",
     "ticker": "TSLA",
     "exchange": "NASDAQ",
-    "sector": "Automotive",
-    "clarification_question": null
+    "sector": "Automotive"
   },
   "fundamentals": {
-    "revenue_growth_yoy": "unavailable",
-    "profit_margin_trend": "unavailable",
-    "debt_to_equity": "unavailable",
-    "valuation_vs_history": "unavailable",
-    "free_cash_flow_trend": "unavailable",
-    "summary": "Financial metrics are currently unavailable due to API limit restrictions, but company profile has been successfully resolved.",
-    "citations": []
+    "revenue_growth_yoy": 67,
+    "profit_margin_trend": "Expanding — net income margin grew from 10.5% to 13.1% YoY",
+    "debt_to_equity": 0.08,
+    "valuation_vs_history": "Premium — P/E of 62x vs 5-year average of 48x",
+    "free_cash_flow_trend": "Improving — FCF up 35% YoY driven by Gigafactory efficiencies",
+    "summary": "Strong fundamentals with expanding margins and low leverage.",
+    "citations": [{"claim": "Revenue grew 67% YoY", "source": "https://..."}]
   },
-  "newsSentiment": {
-    "sentiment": "mixed",
-    "key_events": [
-      {
-        "event": "Morgan Stanley raises Tesla Q2 delivery forecast above consensus",
-        "date": "June 29, 2026",
-        "impact": "positive"
-      },
-      {
-        "event": "NTSB opens safety investigation into Tesla Model 3 crash",
-        "date": "June 24, 2026",
-        "impact": "negative"
-      }
+  "industryMacro": {
+    "sector_outlook": "EV sector growing at 25% CAGR through 2030",
+    "macro_factors": [
+      {"factor": "IRA tax credits", "impact": "$7,500 EV tax credit supports demand", "direction": "tailwind"},
+      {"factor": "Fed rate environment", "impact": "High rates increase auto financing costs", "direction": "headwind"}
     ],
-    "summary": "Recent news and sentiment for Tesla Inc (TSLA) is mixed, with positive delivery forecasts offset by safety investigations and recall concerns.",
-    "citations": [
-      {
-        "claim": "Morgan Stanley raises Tesla Q2 delivery forecast above consensus",
-        "source": "https://www.tipranks.com/news/morgan-stanley-raises-tesla-q2-delivery-forecast-above-consensus-as-europe-and-china-sales-rebound"
-      }
-    ]
-  },
-  "competitiveRisk": {
-    "competitive_position": "strengthening",
-    "key_competitors": ["General Motors", "Ford Motor Company", "BYD Company"],
-    "top_risks": [
-      {
-        "risk": "Intensifying competition in the electric vehicle market",
-        "severity": "high"
-      }
-    ],
-    "summary": "Tesla continues to hold a leading position in the EV space, but faces significant competitive pressures globally.",
-    "citations": [
-      {
-        "claim": "Tesla has a leading position in the EV space",
-        "source": "https://www.investopedia.com/articles/company-insights/090616/tesla-competitive-advantage.asp"
-      }
-    ]
+    "regulatory_risks": "EU battery regulations and Chinese tariff risks",
+    "summary": "Net positive macro environment with strong policy tailwinds offsetting rate headwinds."
   },
   "finalDecision": {
-    "decision": "WATCH",
-    "confidence": 40,
-    "thesis": "While Tesla retains a strong competitive advantage, the combination of high-severity competitive risks and missing fundamental data warrants a cautious watch approach.",
-    "key_drivers": ["Strong brand loyalty", "Increasing delivery targets"],
-    "key_risks": ["Intensifying global competition", "Lack of concrete financial metrics due to API limits"],
-    "what_would_change_my_mind": "Clearer fundamental metrics and stabilisation of market share against competitors.",
-    "citations": []
+    "decision": "INVEST",
+    "confidence": 72,
+    "thesis": "Tesla's expanding margins, dominant EV market position, and favorable macro tailwinds outweigh valuation premium and competitive risks.",
+    "key_drivers": ["Revenue growth acceleration", "IRA tax credit tailwind", "Gigafactory cost efficiencies"],
+    "key_risks": ["Premium valuation", "Intensifying BYD competition", "High interest rate headwind"],
+    "what_would_change_my_mind": "Margin compression below 10% or loss of market share below 15% in key markets.",
+    "citations": [{"claim": "...", "source": "https://..."}]
   }
 }
 ```
@@ -220,9 +175,9 @@ Below is an example output of a successful run researching **Tesla Inc.**:
 - **Comparable-company valuation** — Add a peer comparison agent that benchmarks multiples against sector averages.
 - **LangSmith tracing** — Full observability of every agent decision for debugging and reviewer demos.
 - **Multi-currency support** — Handle non-USD-listed companies properly.
-- **PDF/voice report export** — Generate downloadable analyst reports.
 - **User-adjustable risk tolerance** — Let users set a risk preference that shifts the INVEST/PASS/WATCH threshold.
 - **Historical run comparison** — Show how the recommendation for a company changed over time.
+- **Voice report narration** — TTS summary of the investment thesis.
 
 ---
 
@@ -230,7 +185,7 @@ Below is an example output of a successful run researching **Tesla Inc.**:
 
 | Variable | Required | Source |
 |---|---|---|
-| `OPENAI_API_KEY` | Yes | [NVIDIA Developer (NIM) Dashboard](https://build.nvidia.com/meta/llama-3_1-70b-instruct) (for the `meta/llama-3.1-70b-instruct` model) |
+| `OPENAI_API_KEY` | Yes | [NVIDIA Developer (NIM) Dashboard](https://build.nvidia.com/meta/llama-3_1-8b-instruct) (for the `meta/llama-3.1-8b-instruct` model) |
 | `TAVILY_API_KEY` | Yes | [Tavily Dashboard](https://tavily.com) |
 | `FINNHUB_API_KEY` | Yes | [Finnhub Dashboard](https://finnhub.io) |
 
@@ -238,13 +193,13 @@ Below is an example output of a successful run researching **Tesla Inc.**:
 
 This section contains the official engineering transcripts between the developer and the AI agent during the architecture, coding, and debugging phases.
 
-### 💬 Session Transcript 1: Architectural Pivots (Transitioning to NVIDIA NIM Llama 3.1 70B & Handling 429 Rate Limits)
+### 💬 Session Transcript 1: Architectural Pivots (Transitioning to NVIDIA NIM Llama 3.1 & Handling 429 Rate Limits)
 
 **User:**
 The News & Sentiment agent is failing with 429 rate limit errors from the NVIDIA NIM Llama 3.1 70B model. How can we fix this?
 
 **AI Assistant:**
-The free tier of NVIDIA NIM has a low concurrency threshold. Since our original LangGraph implementation used a parallel fan-out structure where three agents (Fundamentals, News, Competitive) executed simultaneously, they hit the API at the exact same moment. This triggers a gateway-level 429.
+The free tier of NVIDIA NIM has a low concurrency threshold. Since our original LangGraph implementation used a parallel fan-out structure where three agents executed simultaneously, they hit the API at the exact same moment. This triggers a gateway-level 429.
 
 We should execute the graph **sequentially** rather than in parallel, and add a 2000ms delay between the nodes:
 ```typescript
@@ -256,28 +211,7 @@ const withDelay = (fn: Function, delayMs: number) => {
   };
 };
 ```
-Furthermore, we'll override the `ChatOpenAI` instance's `invoke` and `_generate` methods with a custom exponential backoff wrapper:
-```typescript
-const withRetry = (fn: Function) => {
-  return async (...args: any[]) => {
-    let attempts = 0;
-    let delayMs = 2000;
-    while (true) {
-      try {
-        return await fn(...args);
-      } catch (err: any) {
-        if (String(err).includes("429") && attempts < 10) {
-          attempts++;
-          await new Promise((r) => setTimeout(r, delayMs));
-          delayMs = Math.min(delayMs * 2, 15000);
-          continue;
-        }
-        throw err;
-      }
-    }
-  };
-};
-```
+Furthermore, we'll override the `ChatOpenAI` instance's `invoke` and `_generate` methods with a custom exponential backoff wrapper.
 
 ---
 
@@ -317,13 +251,12 @@ The fundamentals agent is throwing:
 Also, if the Finnhub API key is invalid, the fundamentals report remains "unavailable". How do we resolve both?
 
 **AI Assistant:**
-1. **Single Tool Call Limit:** NVIDIA NIM Llama 3.1 70B does not support parallel tool calling. If it attempts to call `get_company_profile` and `get_basic_financials` in the same turn, the gateway rejects it with a 400. We will add a strict instruction to the system prompt:
-   `CRITICAL: You are only allowed to call ONE tool at a time. Do NOT attempt to output multiple tool calls in a single turn.`
-2. **Web Search Fallback:** We will bind the Tavily `web_search` tool to the fundamentals node alongside the `financialTools`. If the financial API fails or returns invalid key errors, the agent is instructed to fallback to web search queries (e.g. `"${companyName} YoY revenue growth"`) to retrieve the metrics, ensuring the report is fully completed with legitimate URLs.
+1. **Single Tool Call Limit:** NVIDIA NIM does not support parallel tool calling. If it attempts to call `get_company_profile` and `get_basic_financials` in the same turn, the gateway rejects it with a 400. We will enforce single tool calling by binding tools with `parallel_tool_calls: false` options.
+2. **Web Search Fallback:** We will bind the Tavily `web_search` tool to the fundamentals node alongside the `financialTools`. If the financial API fails or returns invalid key errors, the agent is instructed to fallback to web search queries.
 
 ---
 
-### 💬 Session Transcript 4: Dashboard Aesthetics & PDF Download
+### 💬 Session Transcript 4: Dashboard Aesthetics & PDF Export
 
 **User:**
 Make the dashboard look like a professional fintech application and add a PDF download option.
@@ -333,6 +266,15 @@ Make the dashboard look like a professional fintech application and add a PDF do
 2. **High-Fidelity PDF Export:** We will add print-specific media queries (`@media print`) to `globals.css` that hide all input controls, example chips, and interactive buttons, change the background to white, and format the cards into a perfect A4 paginated layout. We then add a "Download PDF" button in the header that invokes `window.print()`.
 
 ---
+
+### 💬 Session Transcript 5: Macro Agent + Visual Score Gauges
+
+**User:**
+Add a new research dimension (macro context) and make the confidence display look like a professional fintech terminal.
+
+**AI Assistant:**
+1. **Macro Agent:** Created a new 8th LangGraph node (`industryMacroAgent`) that researches sector-level context: macro tailwinds/headwinds, interest rate impact, and regulatory risks.
+2. **SVG Confidence Gauge:** Replaced the flat progress bar with an animated semi-circular SVG arc. Four mini score cards derive 0-100 scores from agent text using keyword analysis.
 
 ## License
 

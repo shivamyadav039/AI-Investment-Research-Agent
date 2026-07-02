@@ -4,6 +4,7 @@ import type {
   FundamentalsOutput,
   NewsSentimentOutput,
   CompetitiveRiskOutput,
+  IndustryMacroOutput,
   Decision,
   CritiqueOutput,
   AgentStep,
@@ -26,6 +27,10 @@ export const ResearchState = Annotation.Root({
     default: () => null,
   }),
   competitiveRisk: Annotation<CompetitiveRiskOutput | null>({
+    reducer: (_prev, next) => next,
+    default: () => null,
+  }),
+  industryMacro: Annotation<IndustryMacroOutput | null>({
     reducer: (_prev, next) => next,
     default: () => null,
   }),

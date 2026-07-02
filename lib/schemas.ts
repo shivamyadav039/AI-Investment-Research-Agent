@@ -55,6 +55,21 @@ export const CompetitiveRiskOutputSchema = z.object({
 });
 export type CompetitiveRiskOutput = z.infer<typeof CompetitiveRiskOutputSchema>;
 
+export const MacroFactorSchema = z.object({
+  factor: z.string(),
+  impact: z.string(),
+  direction: z.enum(["tailwind", "headwind", "neutral"]),
+});
+
+export const IndustryMacroOutputSchema = z.object({
+  sector_outlook: z.string(),
+  macro_factors: z.array(MacroFactorSchema),
+  regulatory_risks: z.string(),
+  summary: z.string(),
+  citations: z.array(CitationSchema),
+});
+export type IndustryMacroOutput = z.infer<typeof IndustryMacroOutputSchema>;
+
 export const DecisionSchema = z.object({
   decision: z.enum(["INVEST", "PASS", "WATCH"]),
   confidence: z.number().min(0).max(100),

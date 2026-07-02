@@ -1,11 +1,13 @@
 "use client";
-
+import ScoreGauges from "@/components/ScoreGauges";
+import { motion } from "framer-motion";
 import type {
   Decision,
   ResolverOutput,
   FundamentalsOutput,
   NewsSentimentOutput,
   CompetitiveRiskOutput,
+  IndustryMacroOutput,
   CritiqueOutput,
 } from "@/lib/schemas";
 
@@ -15,6 +17,7 @@ interface DecisionCardProps {
   fundamentals: FundamentalsOutput | null;
   newsSentiment: NewsSentimentOutput | null;
   competitiveRisk: CompetitiveRiskOutput | null;
+  industryMacro: IndustryMacroOutput | null;
   critique: CritiqueOutput | null;
 }
 
@@ -45,6 +48,7 @@ export default function DecisionCard({
   fundamentals,
   newsSentiment,
   competitiveRisk,
+  industryMacro,
   critique,
 }: DecisionCardProps) {
   const config = DECISION_CONFIG[decision.decision];
@@ -55,6 +59,7 @@ export default function DecisionCard({
     ...(fundamentals?.citations || []),
     ...(newsSentiment?.citations || []),
     ...(competitiveRisk?.citations || []),
+    ...(industryMacro?.citations || []),
   ].filter((item, index, self) => 
     self.findIndex(c => c.claim === item.claim && c.source === item.source) === index
   );
@@ -64,7 +69,12 @@ export default function DecisionCard({
   };
 
   return (
-    <div className="decision-card">
+    <motion.div 
+      className="decision-card"
+      initial={{ opacity: 0, scale: 0.95, y: 20 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={{ duration: 0.6, ease: "easeOut" }}
+    >
       {/* Header: Company + Decision Badge + Download Button */}
       <div className="decision-header">
         <div className="company-info">
@@ -103,22 +113,15 @@ export default function DecisionCard({
         </div>
       </div>
 
-      {/* Confidence Meter */}
-      <div className="confidence-section">
-        <div className="confidence-header">
-          <span>Investment Recommendation Confidence</span>
-          <span className="confidence-value">{decision.confidence}%</span>
-        </div>
-        <div className="confidence-bar">
-          <div
-            className="confidence-fill"
-            style={{
-              width: `${decision.confidence}%`,
-              backgroundColor: config.color,
-            }}
-          />
-        </div>
-      </div>
+      {/* Score Gauges — animated confidence arc + 4 dimension score cards */}
+      <ScoreGauges
+        confidence={decision.confidence}
+        decisionColor={config.color}
+        fundamentalsSummary={fundamentals?.summary || null}
+        sentiment={newsSentiment?.sentiment || null}
+        competitivePosition={competitiveRisk?.competitive_position || null}
+        sectorOutlook={industryMacro?.sector_outlook || null}
+      />
 
       {/* Thesis */}
       <div className="card-section">
@@ -266,6 +269,44 @@ export default function DecisionCard({
             </div>
           </details>
         )}
+
+        {industryMacro && (
+          <details className="report-details" open>
+            <summary>🌐 Industry & Macro Context Report</summary>
+            <div className="report-content">
+              <p className="mb-4">{industryMacro.summary}</p>
+              <div className="metrics-grid mb-4">
+                <div className="metric" style={{ gridColumn: "1 / -1" }}>
+                  <span className="metric-label">Sector Outlook</span>
+                  <span className="metric-value">{industryMacro.sector_outlook}</span>
+                </div>
+              </div>
+              {industryMacro.macro_factors.length > 0 && (
+                <div className="macro-factors-list">
+                  <div className="font-semibold text-xs text-muted-foreground uppercase tracking-wider mb-2">Macro Factors</div>
+                  {industryMacro.macro_factors.map((factor, i) => (
+                    <div key={i} className="risk-item">
+                      <span className={`severity-badge severity-${factor.direction === "tailwind" ? "low" : factor.direction === "headwind" ? "high" : "medium"}`}>
+                        {factor.direction === "tailwind" ? "↑ Tailwind" : factor.direction === "headwind" ? "↓ Headwind" : "→ Neutral"}
+                      </span>
+                      <div>
+                        <span style={{ fontWeight: 600 }}>{factor.factor}</span>
+                        <br />
+                        <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>{factor.impact}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {industryMacro.regulatory_risks && (
+                <div style={{ marginTop: "1rem" }}>
+                  <div className="font-semibold text-xs text-muted-foreground uppercase tracking-wider mb-2">Regulatory Risks</div>
+                  <p style={{ fontSize: "0.9rem", color: "var(--text-secondary)", margin: 0 }}>{industryMacro.regulatory_risks}</p>
+                </div>
+              )}
+            </div>
+          </details>
+        )}
       </div>
 
       {/* Citations */}
@@ -304,6 +345,6 @@ export default function DecisionCard({
       <div className="disclaimer">
         ⚠️ For educational/demo purposes only — not financial advice. AI-generated analysis may contain errors.
       </div>
-    </div>
+    </motion.div>
   );
 }

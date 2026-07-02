@@ -4,9 +4,13 @@ import { ChatOpenAI } from "@langchain/openai";
  * Returns a ChatOpenAI model configured to use the NVIDIA NIM API.
  * Wraps both invoke and _generate methods to perform manual exponential backoff on 429 rate limits.
  */
-export function getModel(temperature: number = 0) {
+export function getModel(temperature: number = 0, modelType: "8b" | "70b" = "8b") {
+  const modelName = modelType === "70b" 
+    ? "meta/llama-3.1-70b-instruct" 
+    : "meta/llama-3.1-8b-instruct";
+
   const chatModel = new ChatOpenAI({
-    modelName: "meta/llama-3.1-70b-instruct",
+    modelName,
     configuration: {
       baseURL: "https://integrate.api.nvidia.com/v1",
     },
@@ -48,8 +52,9 @@ export function getModel(temperature: number = 0) {
   
   // Also wrap bindTools so the bound model benefits from retries
   const originalBindTools = chatModel.bindTools.bind(chatModel);
+  // @ts-ignore — spread argument workaround for complex LangChain generics
   chatModel.bindTools = (...bindArgs: any[]) => {
-    const boundModel = originalBindTools(...bindArgs);
+    const boundModel = originalBindTools.apply(chatModel, bindArgs as any);
     boundModel.invoke = withRetry(boundModel.invoke.bind(boundModel));
     return boundModel;
   };
